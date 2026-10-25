@@ -133,6 +133,12 @@ def extract_table(pdf_bytes):
     rows = []
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
         for page in pdf.pages:
+            # Kuch PDF me text do baar ek ke upar chhapa hota hai (fake bold), jisse TTAANNUU jaisa aata hai.
+            # dedupe_chars overlap hue duplicate akshar hata deta hai.
+            try:
+                page = page.dedupe_chars(tolerance=3)
+            except Exception:
+                pass  # purana pdfplumber ho to skip (pip install -U pdfplumber)
             tables = page.extract_tables()
             if tables:
                 for table in tables:
