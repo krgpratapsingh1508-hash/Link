@@ -985,7 +985,7 @@ CSS = """
 
 :root{
   --ink:#14213D; --muted:#5B6678; --paper:#F4F6F9; --card:#FFFFFF; --line:#D9DFE8;
-  --xl:#1D6F42; --wd:#2B579A; --pdf:#B3261E; --teal:#0E7C86; --amber:#B26A00;
+  --xl:#1D6F42; --wd:#2B579A; --pdf:#B3261E; --teal:#0E7C86; --amber:#B26A00; --plum:#6B3FA0;
 }
 html, body, .stApp, [class*="css"]{ font-family:'Hind','Noto Sans Devanagari',sans-serif; color:var(--ink); }
 .stApp{ background:var(--paper); }
@@ -1024,6 +1024,7 @@ html, body, .stApp, [class*="css"]{ font-family:'Hind','Noto Sans Devanagari',sa
 .st-key-open_size button{ background:var(--ink) !important; }
 .st-key-open_convert button{ background:var(--teal) !important; }
 .st-key-open_photo button{ background:var(--amber) !important; }
+.st-key-open_merge button{ background:var(--plum) !important; }
 
 /* tool page */
 .st-key-back button{ background:none; border:0; color:var(--muted); padding:0; min-height:0; font-weight:600; }
@@ -1048,6 +1049,9 @@ div[role="radiogroup"]{ gap:.5rem; margin-bottom:.3rem; }
 [class*="st-key-go_p"] button{ background:var(--pdf);  border:1px solid var(--pdf);  color:#fff; }
 [class*="st-key-go_s"] button{ background:var(--ink);  border:1px solid var(--ink);  color:#fff; }
 [class*="st-key-go_c"] button{ background:var(--teal); border:1px solid var(--teal); color:#fff; }
+[class*="st-key-go_m"] button{ background:var(--plum) !important; border:1px solid var(--plum) !important; color:#fff !important; }
+.chip{ display:inline-block; background:#EEF1F6; border:1px solid var(--line); border-radius:999px;
+       padding:.1rem .6rem; margin:0 .25rem .35rem 0; font-size:.85rem; }
 [class*="st-key-go_"] button:hover{ filter:brightness(.88); color:#fff; }
 .stDownloadButton > button{ background:var(--card); border:1.5px solid var(--ink); color:var(--ink); }
 .stDownloadButton > button:hover{ background:var(--ink); color:#fff; border-color:var(--ink); }
@@ -1464,6 +1468,348 @@ def ui_passport():
     d3.download_button("Sheet (PDF)", _pdf(sheet), "passport_sheet.pdf", "application/pdf", key="dl_f3")
 
 
+# ===================== LOGIN + DATA MILAO (MERGE) =====================
+import hmac
+
+NEW_COL = "➕ Naya column banao"
+NUM_RE = re.compile(r"^-?(0|[1-9]\d{0,14})(\.\d+)?$")
+
+
+def _login_pairs():
+    """Login ID/password: Streamlit secrets me [logins] ho to wahan se, warna default."""
+    try:
+        if "logins" in st.secrets:
+            return {str(k): str(v) for k, v in st.secrets["logins"].items()}
+    except Exception:
+        pass
+    return {"admin": "admin123"}
+
+
+def login_box():
+    if st.session_state.get("auth_user"):
+        return True
+    st.markdown('<div class="hint">Ye tool login ke baad hi khulega.</div>', unsafe_allow_html=True)
+    with st.form("login_form"):
+        u = st.text_input("User ID")
+        p = st.text_input("Password", type="password")
+        ok = st.form_submit_button("Login karo", use_container_width=True)
+    if ok:
+        pw = _login_pairs().get(u.strip())
+        if pw is not None and hmac.compare_digest(p, pw):
+            st.session_state["auth_user"] = u.strip()
+            st.rerun()
+        else:
+            st.error("User ID ya password galat hai.")
+    return False
+
+
+def _sheet_names(data, name):
+    if name.lower().endswith((".csv", ".txt")):
+        return []
+    try:
+        return pd.ExcelFile(io.BytesIO(data)).sheet_names
+    except Exception:
+        return []
+
+
+@st.cache_data(show_spinner=False)
+def read_table(data, name, sheet=None, header_line=1):
+    hdr = max(int(header_line) - 1, 0)
+    if name.lower().endswith((".csv", ".txt")):
+        df = None
+        for enc in ("utf-8-sig", "utf-16", "cp1252", "latin-1"):
+            try:
+                df = pd.read_csv(io.BytesIO(data), dtype=str, header=hdr, encoding=enc, sep=None, engine="python")
+                break
+            except Exception:
+                continue
+        if df is None:
+            raise ValueError("CSV padh nahi paye")
+    else:
+        df = pd.read_excel(io.BytesIO(data), sheet_name=sheet if sheet else 0, dtype=str, header=hdr)
+    df = df.dropna(how="all").dropna(axis=1, how="all")
+    cols, seen = [], {}
+    for i, c in enumerate(df.columns):
+        c = re.sub(r"\s+", " ", str(c)).strip()
+        if not c or c.lower().startswith("unnamed:"):
+            c = f"Column {i + 1}"
+        if c in seen:
+            seen[c] += 1
+            c = f"{c} ({seen[c]})"
+        else:
+            seen[c] = 1
+        cols.append(c)
+    df.columns = cols
+    df = df.fillna("").map(lambda v: v.strip() if isinstance(v, str) else v) if hasattr(df, "map") \
+        else df.fillna("").applymap(lambda v: v.strip() if isinstance(v, str) else v)
+    return df.reset_index(drop=True)
+
+
+def norm_key(v, loose=True):
+    s = "" if v is None else str(v).strip()
+    if s.lower() in ("nan", "none"):
+        s = ""
+    if re.fullmatch(r"-?\d+\.0+", s):
+        s = s.split(".")[0]
+    if loose:
+        s = re.sub(r"\s+", "", s).upper()
+        if s.isdigit():
+            s = s.lstrip("0") or "0"  # 0101 aur 101 ek hi maano
+    return s
+
+
+def make_keys(df, cols, loose):
+    if not cols:
+        return pd.Series([""] * len(df), index=df.index)
+    parts = [df[c].map(lambda v: norm_key(v, loose)) for c in cols]
+    out = parts[0]
+    for p in parts[1:]:
+        out = out + "||" + p
+    # agar koi bhi part khali hai to key khali maano
+    empty = pd.concat([p == "" for p in parts], axis=1).any(axis=1)
+    out[empty] = ""
+    return out
+
+
+def _to_numbers(df):
+    out = df.copy()
+    for c in out.columns:
+        vals = out[c].astype(str)
+        filled = vals[vals != ""]
+        if len(filled) and filled.map(lambda v: bool(NUM_RE.match(v))).all():
+            out[c] = pd.to_numeric(out[c].replace("", np.nan), errors="coerce")
+    return out
+
+
+def merge_files(main_df, main_keys, others, loose=True, overwrite=False, add_unmatched=False, add_source=True):
+    """others: list of dict(name, df, keys, mapping{other_col: target_col})."""
+    master = main_df.copy()
+    mkey = make_keys(master, main_keys, loose)
+    report, unmatched_frames = [], []
+    if add_source:
+        master["Data kahan se mila"] = ""
+
+    for o in others:
+        df, mapping = o["df"], o["mapping"]
+        if not mapping:
+            report.append({"File": o["name"], "Kul rows": len(df), "Match hui": 0, "Nahi mili": len(df),
+                           "Bhari gayi cells": 0, "Note": "Koi column chuna nahi"})
+            continue
+        okey = make_keys(df, o["keys"], loose)
+        dups = int(okey[okey != ""].duplicated().sum())
+        # ek key ki kai rows ho to har column ka pehla bhara hua value lo
+        tmp = df[list(mapping)].copy()
+        tmp["__k"] = okey
+        tmp = tmp[tmp["__k"] != ""]
+        lookup = tmp.replace("", np.nan).groupby("__k", sort=False).first()
+
+        for src, tgt in mapping.items():
+            if tgt not in master.columns:
+                master[tgt] = ""
+        hit = mkey.isin(lookup.index) & (mkey != "")
+        filled_cells = 0
+        for src, tgt in mapping.items():
+            new_vals = mkey[hit].map(lookup[src])
+            new_vals = new_vals[new_vals.notna() & (new_vals.astype(str) != "")]
+            if not overwrite:
+                cur = master.loc[new_vals.index, tgt].astype(str).str.strip()
+                new_vals = new_vals[cur == ""]
+            master.loc[new_vals.index, tgt] = new_vals.astype(str).values
+            filled_cells += len(new_vals)
+            if add_source and len(new_vals):
+                idx = new_vals.index
+                prev = master.loc[idx, "Data kahan se mila"]
+                master.loc[idx, "Data kahan se mila"] = [
+                    p if o["name"] in p.split(", ") else (f"{p}, {o['name']}" if p else o["name"]) for p in prev]
+
+        matched_other = okey.isin(set(mkey[mkey != ""])) & (okey != "")
+        not_found = df[~matched_other].copy()
+        if len(not_found):
+            not_found.insert(0, "File", o["name"])
+            unmatched_frames.append(not_found)
+            if add_unmatched:
+                add = pd.DataFrame("", index=range(len(not_found)), columns=master.columns)
+                for mc, oc in zip(main_keys, o["keys"]):
+                    add[mc] = not_found[oc].values
+                for src, tgt in mapping.items():
+                    add[tgt] = not_found[src].values
+                if add_source:
+                    add["Data kahan se mila"] = o["name"] + " (nayi row)"
+                master = pd.concat([master, add], ignore_index=True)
+                mkey = make_keys(master, main_keys, loose)
+
+        report.append({"File": o["name"], "Kul rows": len(df), "Match hui": int(matched_other.sum()),
+                       "Nahi mili": int((~matched_other).sum()), "Bhari gayi cells": filled_cells,
+                       "Note": f"{dups} duplicate key (pehla value liya)" if dups else ""})
+
+    main_nomatch = int(((mkey == "") | ~mkey.isin(
+        set().union(*[set(make_keys(o["df"], o["keys"], loose)) for o in others]) if others else set())).sum())
+    unmatched = pd.concat(unmatched_frames, ignore_index=True) if unmatched_frames else pd.DataFrame()
+    if add_source:
+        master = master[[c for c in master.columns if c != "Data kahan se mila"] + ["Data kahan se mila"]]
+    return master, pd.DataFrame(report), unmatched, main_nomatch
+
+
+def master_excel_bytes(master, report, unmatched):
+    bio = io.BytesIO()
+    with pd.ExcelWriter(bio, engine="openpyxl") as xw:
+        _to_numbers(master).to_excel(xw, sheet_name="Master", index=False)
+        report.to_excel(xw, sheet_name="Report", index=False)
+        if len(unmatched):
+            unmatched.to_excel(xw, sheet_name="Match nahi hue", index=False)
+        from openpyxl.styles import Font, PatternFill
+        for ws in xw.book.worksheets:
+            ws.freeze_panes = "A2"
+            for cell in ws[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="14213D")
+            for col in ws.columns:
+                width = max((len(str(c.value)) for c in list(col)[:300] if c.value is not None), default=8)
+                ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 8), 45)
+    return bio.getvalue()
+
+
+def _file_settings(f, key):
+    data = f.getvalue()
+    sheets = _sheet_names(data, f.name)
+    c1, c2 = st.columns(2)
+    sheet = c1.selectbox("Sheet", sheets, key=f"sh_{key}") if len(sheets) > 1 else (sheets[0] if sheets else None)
+    hl = c2.number_input("Heading kaunsi line me hai", 1, 50, 1, key=f"hl_{key}",
+                         help="Agar upar title likha hai to heading wali line ka number do")
+    return read_table(data, f.name, sheet, hl)
+
+
+def _chips(cols):
+    return " ".join(f'<span class="chip">{c}</span>' for c in cols)
+
+
+def ui_merge():
+    if not login_box():
+        return
+    top1, top2 = st.columns([3, 1])
+    top1.markdown(f'<div class="hint">Login: <b>{st.session_state["auth_user"]}</b></div>', unsafe_allow_html=True)
+    if top2.button("Logout", key="logout"):
+        st.session_state.pop("auth_user", None)
+        st.rerun()
+
+    types = ["xlsx", "xls", "csv"]
+    st.markdown("**1. Main file** (isi me data bhara jayega)")
+    main_f = st.file_uploader("Main file", type=types, key="m_main", label_visibility="collapsed")
+    st.markdown("**2. Dusri files** (jitni chaho, ek saath chuno)")
+    other_fs = st.file_uploader("Dusri files", type=types, accept_multiple_files=True, key="m_others",
+                                label_visibility="collapsed")
+    if not main_f or not other_fs:
+        st.info("Dono jagah file daalo: upar ek main file, neeche ek ya zyada dusri files.")
+        return
+
+    # ---- columns dikhao ----
+    st.markdown("**3. Files ke column**")
+    try:
+        with st.expander(f"📗 Main: {main_f.name}", expanded=True):
+            main_df = _file_settings(main_f, "main")
+            st.caption(f"{len(main_df)} rows, {len(main_df.columns)} columns")
+            st.markdown(_chips(main_df.columns), unsafe_allow_html=True)
+            st.dataframe(main_df.head(5), use_container_width=True, hide_index=True)
+    except Exception as e:
+        st.error(f"Main file padh nahi paye: {e}")
+        return
+
+    other_dfs = []
+    for i, f in enumerate(other_fs):
+        try:
+            with st.expander(f"📄 File {i + 1}: {f.name}", expanded=len(other_fs) <= 2):
+                df = _file_settings(f, f"o{i}")
+                st.caption(f"{len(df)} rows, {len(df.columns)} columns")
+                st.markdown(_chips(df.columns), unsafe_allow_html=True)
+                st.dataframe(df.head(5), use_container_width=True, hide_index=True)
+            other_dfs.append((f.name, df, i))
+        except Exception as e:
+            st.error(f"{f.name} padh nahi paye: {e}")
+
+    if not other_dfs:
+        return
+    sig = (main_f.name, main_f.size, tuple((f.name, f.size) for f in other_fs))
+    if st.session_state.get("merge_sig") != sig:
+        st.session_state["merge_sig"] = sig
+        st.session_state.pop("merge_out", None)
+
+    # ---- match setting ----
+    st.markdown("**4. Kis column se milana hai**")
+    main_cols = list(main_df.columns)
+    guess = [c for c in main_cols if re.search(r"roll|reg|enrol|aadhaar|aadhar|id\b|mobile|code", c, re.I)][:1]
+    main_keys = st.multiselect("Main file ka milane wala column (jaise Roll No.)", main_cols,
+                               default=guess or main_cols[:1], key="mk")
+    if not main_keys:
+        st.warning("Kam se kam ek column chuno jisse match karna hai.")
+        return
+
+    others = []
+    for name, df, i in other_dfs:
+        st.markdown(f"---\n**{name}**")
+        ocols = list(df.columns)
+        okeys = []
+        kc = st.columns(len(main_keys))
+        for j, mk in enumerate(main_keys):
+            default = next((c for c in ocols if norm_key(c) == norm_key(mk)), ocols[0])
+            okeys.append(kc[j].selectbox(f"'{mk}' se milne wala column", ocols, index=ocols.index(default),
+                                         key=f"ok_{i}_{j}"))
+        rest = [c for c in ocols if c not in okeys]
+        pick = st.multiselect("Is file se kaunse column main file me chadhane hain", rest,
+                              default=rest, key=f"pick_{i}")
+        mapping = {}
+        if pick:
+            with st.expander("Kaunsa column main file ke kis column me jaye (badalna ho to)", expanded=False):
+                tgt_opts = [NEW_COL] + main_cols
+                for c in pick:
+                    same = next((m for m in main_cols if norm_key(m) == norm_key(c)), None)
+                    t = st.selectbox(c, tgt_opts, index=tgt_opts.index(same) if same else 0, key=f"tg_{i}_{c}")
+                    mapping[c] = c if t == NEW_COL else t
+        # do column ek hi jagah na jaye
+        targets = list(mapping.values())
+        if len(targets) != len(set(targets)):
+            st.warning("Do column ek hi target column me ja rahe hain, baad wala hi bharega.")
+        others.append({"name": name, "df": df, "keys": okeys, "mapping": mapping})
+
+    st.markdown("---\n**5. Kaise chadhana hai**")
+    mode = st.radio("Main file me pehle se data ho to", ["Sirf khali jagah bharo", "Purana data badal do"],
+                    horizontal=True, key="mode_m")
+    loose = st.checkbox("Space aur chhote-bade akshar ka farak na dekho (ABC 12 = abc12, 0101 = 101)", value=True, key="loose_m")
+    add_unmatched = st.checkbox("Jo rows main file me nahi hain, unhe bhi neeche jod do", value=False, key="addun_m")
+    add_source = st.checkbox("'Data kahan se mila' column jodo", value=True, key="src_m")
+    out_name = st.text_input("Master file ka naam", "master_file", key="name_m")
+
+    if st.button("Data milao aur Master file banao", key="go_m", use_container_width=True):
+        with st.spinner("Data mila rahe hain..."):
+            try:
+                master, report, unmatched, main_nomatch = merge_files(
+                    main_df, main_keys, others, loose=loose, overwrite=(mode == "Purana data badal do"),
+                    add_unmatched=add_unmatched, add_source=add_source)
+                st.session_state["merge_out"] = (master, report, unmatched, main_nomatch,
+                                                 safe_name(out_name, "master_file"))
+            except Exception as e:
+                st.error(f"Error: {e}")
+                st.code(traceback.format_exc())
+
+    if "merge_out" in st.session_state:
+        master, report, unmatched, main_nomatch, fname = st.session_state["merge_out"]
+        st.success(f"Master file taiyar: {len(master)} rows, {len(master.columns)} columns.")
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Bhari gayi cells", int(report["Bhari gayi cells"].sum()) if len(report) else 0)
+        m2.metric("Main ki rows bina match", main_nomatch)
+        m3.metric("Dusri files ki rows bina match", len(unmatched))
+        st.dataframe(report, use_container_width=True, hide_index=True)
+        st.dataframe(master.head(200), use_container_width=True, hide_index=True)
+        if len(unmatched):
+            with st.expander(f"Match nahi hue ({len(unmatched)} rows)"):
+                st.dataframe(unmatched.head(200), use_container_width=True, hide_index=True)
+        d1, d2 = st.columns(2)
+        d1.download_button("⬇ Master Excel", master_excel_bytes(master, report, unmatched), f"{fname}.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           key="dl_m1", use_container_width=True)
+        d2.download_button("⬇ Master CSV", master.to_csv(index=False).encode("utf-8-sig"), f"{fname}.csv",
+                           "text/csv", key="dl_m2", use_container_width=True)
+
+
 TOOLS = [
     {"id": "excel", "name": "Excel banao", "badge": ".xlsx", "color": "var(--xl)", "fn": ui_excel,
      "desc": "Notice ki roll list ka Excel, links ya PDF se"},
@@ -1477,6 +1823,8 @@ TOOLS = [
      "desc": "Image aur PDF ko ek dusre me badlo"},
     {"id": "photo", "name": "Passport photo", "badge": "35×<br>45", "color": "var(--amber)", "fn": ui_passport,
      "desc": "Background badlo, naam-date lagao, print sheet banao"},
+    {"id": "merge", "name": "Data milao 🔒", "badge": "A+B<br>=M", "color": "var(--plum)", "fn": ui_merge,
+     "desc": "Login karke main file me dusri files ka data match karke bharo, Master file pao"},
 ]
 TOOL_BY_ID = {t["id"]: t for t in TOOLS}
 
@@ -1505,7 +1853,7 @@ def show_home():
     <span class="fs big" style="--c:var(--pdf)">.pdf</span>
   </div>
   <h1>Notice aur files ke kaam, ek hi jagah</h1>
-  <p>Roll list ka Excel ya Word banao, PDF nikalo, file ka size badlo, ya passport photo banao.</p>
+  <p>Roll list ka Excel ya Word banao, PDF nikalo, file ka size badlo, passport photo banao, ya files ka data milao.</p>
 </div>
 """,
         unsafe_allow_html=True,
