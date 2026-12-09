@@ -1489,12 +1489,16 @@ def login_box():
     if st.session_state.get("auth_user"):
         return True
     st.markdown('<div class="hint">Ye tool login ke baad hi khulega.</div>', unsafe_allow_html=True)
+    pairs = _login_pairs()
     with st.form("login_form"):
-        u = st.text_input("User ID")
+        u = st.selectbox("User name chuno", list(pairs), index=None, placeholder="Apna naam chuno...")
         p = st.text_input("Password", type="password")
         ok = st.form_submit_button("Login karo", use_container_width=True)
     if ok:
-        pw = _login_pairs().get(u.strip())
+        if not u:
+            st.error("Pehle list se apna naam chuno.")
+            return False
+        pw = pairs.get(u.strip())
         if pw is not None and hmac.compare_digest(p, pw):
             st.session_state["auth_user"] = u.strip()
             st.rerun()
