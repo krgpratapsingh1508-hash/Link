@@ -1877,30 +1877,64 @@ def ui_merge():
         ss.pop("merge_out", None)
 
     # ---------- 2. match column ----------
-    _step(2, "Kis column se milana hai", "Jaise Roll No. ya Aadhaar, jo dono files me ek jaisa ho")
+    _step(2, "Kis column se milana hai", "Ek baar chuno, wahi sabhi dusri files par lagega")
     main_cols = list(main_df.columns)
+    n_files = len(other_dfs)
+
+    # dusri files ke column, jo sabse zyada files me hain wo pehle
+    freq = {}
+    for _, df, _i in other_dfs:
+        for c in df.columns:
+            freq[c] = freq.get(c, 0) + 1
+    all_ocols = sorted(freq, key=lambda c: -freq[c])
+    fmt = lambda c: f"{c}   ({freq[c]}/{n_files} files me)"
+
     guess = [c for c in main_cols if re.search(r"roll|reg|enrol|aadhaar|aadhar|id\b|mobile|code", c, re.I)][:1]
-    main_keys = st.multiselect("Main file ka match wala column", main_cols,
-                               default=guess or main_cols[:1], key="mk",
-                               help="Ek se zyada column bhi chun sakte ho (jaise Roll No. + Class)")
-    if not main_keys:
-        st.warning("Kam se kam ek column chuno jisse match karna hai.")
-        return
+    with st.container(border=True):
+        k1, k2 = st.columns(2)
+        with k1:
+            st.markdown("**📗 Main file me kaunsa column?**")
+            main_keys = st.multiselect("Main file ka column", main_cols, default=guess or main_cols[:1],
+                                       key="mk", label_visibility="collapsed",
+                                       help="Ek se zyada column bhi chun sakte ho (jaise Roll No. + Class)")
+        if not main_keys:
+            k2.markdown("**📄 Dusri files me kaunsa column?**")
+            k2.info("Pehle left me main file ka column chuno.")
+            return
+        glob = []
+        with k2:
+            st.markdown("**📄 Sabhi dusri files me kaunsa column?**")
+            for j, mk in enumerate(main_keys):
+                default = next((c for c in all_ocols if norm_key(c) == norm_key(mk)), all_ocols[0])
+                glob.append(st.selectbox(f"'{mk}' ke saamne", all_ocols, index=all_ocols.index(default),
+                                         format_func=fmt, key=f"gk_{j}", label_visibility="collapsed"
+                                         if len(main_keys) == 1 else "visible"))
+        pairs_txt = " + ".join(f"**{mk}** = **{g}**" for mk, g in zip(main_keys, glob))
+        st.success(f"Match aise hoga: {pairs_txt}  \nUpload ki gayi **{n_files} files** ka ye column main file ke column se milaya jayega.")
 
     others = []
+    st.markdown("**Har file me kaunse column main file me jodne hain**")
     for name, df, i in other_dfs:
-        with st.container(border=True):
-            st.markdown(f"**📄 {name}**")
-            ocols = list(df.columns)
+        ocols = list(df.columns)
+        missing = [g for g in glob if g not in ocols]
+        title = f"📄 {name}" + ("   ⚠ match column nahi mila" if missing else "   ✓")
+        with st.expander(title, expanded=bool(missing)):
             okeys = []
-            kc = st.columns(len(main_keys))
-            for j, mk in enumerate(main_keys):
-                default = next((c for c in ocols if norm_key(c) == norm_key(mk)), ocols[0])
-                okeys.append(kc[j].selectbox(f"🔑 '{mk}' ke saamne", ocols, index=ocols.index(default),
-                                             key=f"ok_{i}_{j}"))
+            override = False
+            if missing:
+                st.warning("Is file me " + ", ".join(f"'{m}'" for m in missing) +
+                           " column nahi hai. Neeche is file ka sahi column chuno.")
+                override = True
+            else:
+                override = st.checkbox("Is file me column ka naam alag hai, alag chunna hai", key=f"ovr_{i}")
+            for j, (mk, g) in enumerate(zip(main_keys, glob)):
+                if override or g not in ocols:
+                    okeys.append(st.selectbox(f"🔑 '{mk}' ke saamne (is file me)", ocols,
+                                              index=ocols.index(g) if g in ocols else 0, key=f"ok_{i}_{j}"))
+                else:
+                    okeys.append(g)
             rest = [c for c in ocols if c not in okeys]
-            pick = st.multiselect("➕ Is file ke kaunse column main file me jodne hain", rest,
-                                  default=rest, key=f"pick_{i}")
+            pick = st.multiselect("➕ Kaunse column jodne hain (default: sab)", rest, default=rest, key=f"pick_{i}")
             mapping = {}
             if pick:
                 with st.expander("Column ka target badalna ho to (optional)", expanded=False):
