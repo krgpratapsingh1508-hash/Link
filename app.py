@@ -1052,6 +1052,11 @@ div[role="radiogroup"]{ gap:.5rem; margin-bottom:.3rem; }
 [class*="st-key-go_m"] button{ background:var(--plum) !important; border:1px solid var(--plum) !important; color:#fff !important; }
 .chip{ display:inline-block; background:#EEF1F6; border:1px solid var(--line); border-radius:999px;
        padding:.1rem .6rem; margin:0 .25rem .35rem 0; font-size:.85rem; }
+.chip.key{ background:#FFF3CD; border-color:#E0B100; font-weight:600; }
+.chip.new{ background:#DFF5E1; border-color:#2E9E4F; }
+.chip.old{ background:#E3ECFB; border-color:#3B6FD4; }
+.plan{ border:1px solid var(--line); border-radius:12px; padding:.7rem .9rem; margin:.4rem 0 .7rem 0; background:var(--card); }
+.plan b.t{ display:block; margin-bottom:.35rem; }
 [class*="st-key-go_"] button:hover{ filter:brightness(.88); color:#fff; }
 .stDownloadButton > button{ background:var(--card); border:1.5px solid var(--ink); color:var(--ink); }
 .stDownloadButton > button:hover{ background:var(--ink); color:#fff; border-color:var(--ink); }
@@ -1683,8 +1688,61 @@ def _file_settings(f, key):
     return read_table(data, f.name, sheet, hl)
 
 
-def _chips(cols):
-    return " ".join(f'<span class="chip">{c}</span>' for c in cols)
+def _chips(cols, cls=""):
+    import html as _h
+    return " ".join(f'<span class="chip {cls}">{_h.escape(str(c))}</span>' for c in cols)
+
+
+def _columns_overview(main_f, main_df, other_dfs):
+    """Saari files ke column ek hi jagah, saaf-saaf alag alag dikhao."""
+    st.markdown("**📋 Saari files ke column ek nazar me**")
+    html = '<div class="plan"><b class="t">📗 Main: ' + main_f.name + f' ({len(main_df.columns)} column)</b>' \
+           + _chips(main_df.columns, "old") + "</div>"
+    for name, df, i in other_dfs:
+        html += f'<div class="plan"><b class="t">📄 File {i + 1}: {name} ({len(df.columns)} column)</b>' \
+                + _chips(df.columns) + "</div>"
+    st.markdown(html, unsafe_allow_html=True)
+
+
+def _show_plan(main_df, main_keys, others, loose, add_source):
+    """Button dabane se pehle dikhao: kis column se match hoga, kaunse column judenge, master me kya banega."""
+    import html as _h
+    st.markdown("---\n**👀 Aise match hoga aur aise Master banegi** (button dabane se pehle check kar lo)")
+    mkey = make_keys(main_df, main_keys, loose)
+    main_set = set(mkey[mkey != ""])
+    master_cols = list(main_df.columns)
+    new_cols = []
+    for o in others:
+        okey = make_keys(o["df"], o["keys"], loose)
+        matched = int(((okey != "") & okey.isin(main_set)).sum())
+        pairs = " &nbsp;+&nbsp; ".join(f"<b>{_h.escape(mk)}</b> = <b>{_h.escape(ok)}</b>"
+                                      for mk, ok in zip(main_keys, o["keys"]))
+        if o["mapping"]:
+            lines = ""
+            for src, tgt in o["mapping"].items():
+                is_new = tgt not in master_cols
+                if is_new and tgt not in new_cols:
+                    new_cols.append(tgt)
+                tag = "naya column" if is_new else "main ka column bharega"
+                lines += (f'<span class="chip">{_h.escape(src)}</span> → '
+                          f'<span class="chip {"new" if is_new else "old"}">{_h.escape(tgt)}</span> '
+                          f'<small>({tag})</small><br>')
+        else:
+            lines = "<i>Koi column nahi chuna, ye file kuch nahi jodegi.</i>"
+        st.markdown(
+            f'<div class="plan"><b class="t">📄 {_h.escape(o["name"])}</b>'
+            f'🔑 Match: {pairs}<br>'
+            f'✅ Match hone wali rows: <b>{matched}</b> / {len(o["df"])}<br>'
+            f'➕ Jo column judenge:<br>{lines}</div>', unsafe_allow_html=True)
+
+    final = (_chips(main_key_cols := [c for c in master_cols if c in main_keys], "key")
+             + _chips([c for c in master_cols if c not in main_keys], "old")
+             + _chips(new_cols, "new")
+             + (_chips(["Data kahan se mila"], "new") if add_source else ""))
+    st.markdown(
+        '<div class="plan"><b class="t">📑 Master file ke column</b>' + final +
+        '<br><small>🟨 match wala column &nbsp; 🟦 main file ke column &nbsp; 🟩 naye column</small></div>',
+        unsafe_allow_html=True)
 
 
 def ui_merge():
@@ -1732,6 +1790,7 @@ def ui_merge():
 
     if not other_dfs:
         return
+    _columns_overview(main_f, main_df, other_dfs)
     sig = (main_f.name, main_f.size, tuple((f.name, f.size) for f in other_fs))
     if st.session_state.get("merge_sig") != sig:
         st.session_state["merge_sig"] = sig
@@ -1773,6 +1832,10 @@ def ui_merge():
         if len(targets) != len(set(targets)):
             st.warning("Do column ek hi target column me ja rahe hain, baad wala hi bharega.")
         others.append({"name": name, "df": df, "keys": okeys, "mapping": mapping})
+
+    loose = st.session_state.get("loose_m", True)
+    add_source = st.session_state.get("src_m", True)
+    _show_plan(main_df, main_keys, others, loose, add_source)
 
     st.markdown("---\n**5. Kaise chadhana hai**")
     mode = st.radio("Main file me pehle se data ho to", ["Sirf khali jagah bharo", "Purana data badal do"],
