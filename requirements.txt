@@ -11,3 +11,4 @@ PyMuPDF
 pypdfium2
 opencv-python-headless
 numpy
+xlrd
