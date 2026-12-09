@@ -1071,6 +1071,38 @@ h3{ font-family:'Bricolage Grotesque',sans-serif; font-weight:600; letter-spacin
   .thead h2{ font-size:1.55rem; }
   .st-key-panel{ padding:1rem 1rem 1.2rem 1rem; }
 }
+
+/* ===== LOGIN + DATA MILAO redesign ===== */
+.login-hero{ text-align:center; margin:.4rem 0 1.1rem 0; }
+.login-hero .lock{ width:68px; height:68px; margin:0 auto .8rem auto; border-radius:20px; display:grid; place-items:center;
+     font-size:2rem; background:linear-gradient(135deg,var(--plum),#9B6FD6); box-shadow:0 8px 22px rgba(107,63,160,.32); }
+.login-hero h3{ font-family:'Bricolage Grotesque',sans-serif; font-weight:800; font-size:1.6rem; letter-spacing:-.4px; margin:0; padding:0; }
+.login-hero p{ color:var(--muted); margin:.3rem 0 0 0; font-size:1rem; }
+.st-key-login_card{ max-width:430px; margin:1rem auto 0 auto; background:var(--card); border:1px solid var(--line);
+     border-radius:20px; padding:1.6rem 1.6rem 1.3rem 1.6rem; box-shadow:0 10px 34px rgba(20,33,61,.09); border-top:5px solid var(--plum); }
+.st-key-login_card [data-testid="stForm"]{ border:0; padding:0; }
+.st-key-login_card .stFormSubmitButton button{ background:var(--plum); border:1px solid var(--plum); color:#fff; min-height:3rem; font-size:1.02rem; }
+.st-key-login_card .stFormSubmitButton button:hover{ filter:brightness(.88); color:#fff; }
+.login-foot{ text-align:center; color:var(--muted); font-size:.85rem; margin-top:.7rem; }
+
+.userbar{ display:flex; align-items:center; gap:.7rem; background:#F3ECFB; border:1px solid #DCCBF0; border-radius:14px; padding:.55rem .8rem; }
+.userbar .av{ width:36px; height:36px; border-radius:50%; background:var(--plum); color:#fff; display:grid; place-items:center; font-weight:600; }
+.userbar .t{ line-height:1.15; } .userbar .t small{ color:var(--muted); display:block; }
+.st-key-logout button{ background:#fff; border:1.5px solid var(--plum); color:var(--plum); min-height:2.6rem; padding:.3rem .8rem; }
+.st-key-logout button:hover{ background:var(--plum); color:#fff; }
+
+.prog{ display:flex; gap:.4rem; margin:1rem 0 .4rem 0; }
+.prog .p{ flex:1; text-align:center; font-size:.8rem; padding:.35rem .2rem; border-radius:999px; background:#EEF1F6; color:var(--muted); border:1px solid var(--line); }
+.prog .p.done{ background:#DFF5E1; border-color:#2E9E4F; color:#1D6F42; font-weight:600; }
+.prog .p.now{ background:var(--plum); border-color:var(--plum); color:#fff; font-weight:600; }
+
+.step{ display:flex; align-items:center; gap:.7rem; margin:1.5rem 0 .6rem 0; }
+.step .n{ flex:none; width:32px; height:32px; border-radius:50%; background:var(--plum); color:#fff; display:grid; place-items:center; font-weight:600; }
+.step b{ font-family:'Bricolage Grotesque',sans-serif; font-size:1.18rem; line-height:1.15; display:block; }
+.step small{ color:var(--muted); display:block; line-height:1.2; }
+.upl{ font-weight:600; margin-bottom:.2rem; }
+.okbox{ background:#DFF5E1; border:1px solid #2E9E4F; color:#1D6F42; border-radius:12px; padding:.7rem 1rem; font-weight:600; margin:.6rem 0; }
+.stTabs [data-baseweb="tab"]{ font-weight:600; }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -1493,12 +1525,21 @@ def _login_pairs():
 def login_box():
     if st.session_state.get("auth_user"):
         return True
-    st.markdown('<div class="hint">Ye tool login ke baad hi khulega.</div>', unsafe_allow_html=True)
     pairs = _login_pairs()
-    with st.form("login_form"):
-        u = st.selectbox("User name chuno", list(pairs), index=None, placeholder="Apna naam chuno...")
-        p = st.text_input("Password", type="password")
-        ok = st.form_submit_button("Login karo", use_container_width=True)
+    with tile_box("login_card"):
+        st.markdown(
+            '<div class="login-hero"><div class="lock">🔒</div><h3>Login karo</h3>'
+            '<p>Data milao tool use karne ke liye apna naam chuno aur password daalo.</p></div>',
+            unsafe_allow_html=True)
+        try:
+            _form = st.form("login_form", border=False)
+        except TypeError:  # purana Streamlit
+            _form = st.form("login_form")
+        with _form:
+            u = st.selectbox("👤 User name", list(pairs), index=None, placeholder="Apna naam chuno...")
+            p = st.text_input("🔑 Password", type="password", placeholder="Password daalo")
+            ok = st.form_submit_button("Login karo  →", use_container_width=True)
+        st.markdown('<div class="login-foot">Password bhool gaye? Admin se poochho.</div>', unsafe_allow_html=True)
     if ok:
         if not u:
             st.error("Pehle list se apna naam chuno.")
@@ -1508,7 +1549,7 @@ def login_box():
             st.session_state["auth_user"] = u.strip()
             st.rerun()
         else:
-            st.error("User ID ya password galat hai.")
+            st.error("User name ya password galat hai.")
     return False
 
 
@@ -1707,7 +1748,7 @@ def _columns_overview(main_f, main_df, other_dfs):
 def _show_plan(main_df, main_keys, others, loose, add_source):
     """Button dabane se pehle dikhao: kis column se match hoga, kaunse column judenge, master me kya banega."""
     import html as _h
-    st.markdown("---\n**👀 Aise match hoga aur aise Master banegi** (button dabane se pehle check kar lo)")
+    st.markdown("**👀 Aise match hoga aur aise Master banegi** (button dabane se pehle check kar lo)")
     mkey = make_keys(main_df, main_keys, loose)
     main_set = set(mkey[mkey != ""])
     master_cols = list(main_df.columns)
@@ -1745,32 +1786,71 @@ def _show_plan(main_df, main_keys, others, loose, add_source):
         unsafe_allow_html=True)
 
 
+def _step(n, title, sub=""):
+    st.markdown(f'<div class="step"><span class="n">{n}</span><div><b>{title}</b>'
+                f'{"<small>" + sub + "</small>" if sub else ""}</div></div>', unsafe_allow_html=True)
+
+
+def _progress(done):
+    labels = ["Files chuno", "Match column", "Check karo", "Master file"]
+    cur = next((i for i, d in enumerate(done) if not d), len(done))
+    html = '<div class="prog">'
+    for i, l in enumerate(labels):
+        cls = "done" if done[i] else ("now" if i == cur else "")
+        html += f'<div class="p {cls}">{"✓ " if done[i] else str(i + 1) + ". "}{l}</div>'
+    st.markdown(html + "</div>", unsafe_allow_html=True)
+
+
+def _short(name, n=16):
+    return name if len(name) <= n else name[:n - 1] + "…"
+
+
 def ui_merge():
     if not login_box():
         return
-    top1, top2 = st.columns([3, 1])
-    top1.markdown(f'<div class="hint">Login: <b>{st.session_state["auth_user"]}</b></div>', unsafe_allow_html=True)
-    if top2.button("Logout", key="logout"):
+    user = st.session_state["auth_user"]
+    try:
+        c1, c2 = st.columns([4, 1], vertical_alignment="center")
+    except TypeError:  # purana Streamlit
+        c1, c2 = st.columns([4, 1])
+    c1.markdown(f'<div class="userbar"><div class="av">{user[:1].upper()}</div>'
+                f'<div class="t"><b>{user}</b><small>Login hai</small></div></div>', unsafe_allow_html=True)
+    if c2.button("Logout", key="logout", use_container_width=True):
         st.session_state.pop("auth_user", None)
         st.rerun()
 
+    ss = st.session_state
+    f1 = bool(ss.get("m_main")) and bool(ss.get("m_others"))
+    f2 = f1 and bool(ss.get("mk"))
+    f4 = "merge_out" in ss
+    _progress([f1, f2, f2 and f1, f4])
+
     types = ["xlsx", "xls", "csv"]
-    st.markdown("**1. Main file** (isi me data bhara jayega)")
-    main_f = st.file_uploader("Main file", type=types, key="m_main", label_visibility="collapsed")
-    st.markdown("**2. Dusri files** (jitni chaho, ek saath chuno)")
-    other_fs = st.file_uploader("Dusri files", type=types, accept_multiple_files=True, key="m_others",
-                                label_visibility="collapsed")
+
+    # ---------- 1. files ----------
+    _step(1, "Files chuno", "Ek main file, aur jitni chaho utni dusri files")
+    u1, u2 = st.columns(2)
+    with u1:
+        st.markdown('<div class="upl">📗 Main file</div>', unsafe_allow_html=True)
+        st.caption("Isi me data bhara jayega")
+        main_f = st.file_uploader("Main file", type=types, key="m_main", label_visibility="collapsed")
+    with u2:
+        st.markdown('<div class="upl">📄 Dusri files</div>', unsafe_allow_html=True)
+        st.caption("Ek saath kai files chun sakte ho")
+        other_fs = st.file_uploader("Dusri files", type=types, accept_multiple_files=True, key="m_others",
+                                    label_visibility="collapsed")
     if not main_f or not other_fs:
-        st.info("Dono jagah file daalo: upar ek main file, neeche ek ya zyada dusri files.")
+        st.info("👆 Dono jagah file daalo: left me main file, right me ek ya zyada dusri files.")
         return
 
-    # ---- columns dikhao ----
-    st.markdown("**3. Files ke column**")
+    # ---------- files padho ----------
+    labels = ["📗 Main"] + [f"📄 {i + 1}. {_short(f.name)}" for i, f in enumerate(other_fs)]
+    tabs = st.tabs(labels)
     try:
-        with st.expander(f"📗 Main: {main_f.name}", expanded=True):
+        with tabs[0]:
+            st.caption(main_f.name)
             main_df = _file_settings(main_f, "main")
-            st.caption(f"{len(main_df)} rows, {len(main_df.columns)} columns")
-            st.markdown(_chips(main_df.columns), unsafe_allow_html=True)
+            st.caption(f"{len(main_df)} rows · {len(main_df.columns)} columns")
             st.dataframe(main_df.head(5), use_container_width=True, hide_index=True)
     except Exception as e:
         st.error(f"Main file padh nahi paye: {e}")
@@ -1778,103 +1858,117 @@ def ui_merge():
 
     other_dfs = []
     for i, f in enumerate(other_fs):
-        try:
-            with st.expander(f"📄 File {i + 1}: {f.name}", expanded=len(other_fs) <= 2):
+        with tabs[i + 1]:
+            try:
+                st.caption(f.name)
                 df = _file_settings(f, f"o{i}")
-                st.caption(f"{len(df)} rows, {len(df.columns)} columns")
-                st.markdown(_chips(df.columns), unsafe_allow_html=True)
+                st.caption(f"{len(df)} rows · {len(df.columns)} columns")
                 st.dataframe(df.head(5), use_container_width=True, hide_index=True)
-            other_dfs.append((f.name, df, i))
-        except Exception as e:
-            st.error(f"{f.name} padh nahi paye: {e}")
-
+                other_dfs.append((f.name, df, i))
+            except Exception as e:
+                st.error(f"{f.name} padh nahi paye: {e}")
     if not other_dfs:
         return
+
     _columns_overview(main_f, main_df, other_dfs)
     sig = (main_f.name, main_f.size, tuple((f.name, f.size) for f in other_fs))
-    if st.session_state.get("merge_sig") != sig:
-        st.session_state["merge_sig"] = sig
-        st.session_state.pop("merge_out", None)
+    if ss.get("merge_sig") != sig:
+        ss["merge_sig"] = sig
+        ss.pop("merge_out", None)
 
-    # ---- match setting ----
-    st.markdown("**4. Kis column se milana hai**")
+    # ---------- 2. match column ----------
+    _step(2, "Kis column se milana hai", "Jaise Roll No. ya Aadhaar, jo dono files me ek jaisa ho")
     main_cols = list(main_df.columns)
     guess = [c for c in main_cols if re.search(r"roll|reg|enrol|aadhaar|aadhar|id\b|mobile|code", c, re.I)][:1]
-    main_keys = st.multiselect("Main file ka milane wala column (jaise Roll No.)", main_cols,
-                               default=guess or main_cols[:1], key="mk")
+    main_keys = st.multiselect("Main file ka match wala column", main_cols,
+                               default=guess or main_cols[:1], key="mk",
+                               help="Ek se zyada column bhi chun sakte ho (jaise Roll No. + Class)")
     if not main_keys:
         st.warning("Kam se kam ek column chuno jisse match karna hai.")
         return
 
     others = []
     for name, df, i in other_dfs:
-        st.markdown(f"---\n**{name}**")
-        ocols = list(df.columns)
-        okeys = []
-        kc = st.columns(len(main_keys))
-        for j, mk in enumerate(main_keys):
-            default = next((c for c in ocols if norm_key(c) == norm_key(mk)), ocols[0])
-            okeys.append(kc[j].selectbox(f"'{mk}' se milne wala column", ocols, index=ocols.index(default),
-                                         key=f"ok_{i}_{j}"))
-        rest = [c for c in ocols if c not in okeys]
-        pick = st.multiselect("Is file se kaunse column main file me chadhane hain", rest,
-                              default=rest, key=f"pick_{i}")
-        mapping = {}
-        if pick:
-            with st.expander("Kaunsa column main file ke kis column me jaye (badalna ho to)", expanded=False):
-                tgt_opts = [NEW_COL] + main_cols
-                for c in pick:
-                    same = next((m for m in main_cols if norm_key(m) == norm_key(c)), None)
-                    t = st.selectbox(c, tgt_opts, index=tgt_opts.index(same) if same else 0, key=f"tg_{i}_{c}")
-                    mapping[c] = c if t == NEW_COL else t
-        # do column ek hi jagah na jaye
-        targets = list(mapping.values())
-        if len(targets) != len(set(targets)):
-            st.warning("Do column ek hi target column me ja rahe hain, baad wala hi bharega.")
+        with st.container(border=True):
+            st.markdown(f"**📄 {name}**")
+            ocols = list(df.columns)
+            okeys = []
+            kc = st.columns(len(main_keys))
+            for j, mk in enumerate(main_keys):
+                default = next((c for c in ocols if norm_key(c) == norm_key(mk)), ocols[0])
+                okeys.append(kc[j].selectbox(f"🔑 '{mk}' ke saamne", ocols, index=ocols.index(default),
+                                             key=f"ok_{i}_{j}"))
+            rest = [c for c in ocols if c not in okeys]
+            pick = st.multiselect("➕ Is file ke kaunse column main file me jodne hain", rest,
+                                  default=rest, key=f"pick_{i}")
+            mapping = {}
+            if pick:
+                with st.expander("Column ka target badalna ho to (optional)", expanded=False):
+                    tgt_opts = [NEW_COL] + main_cols
+                    for c in pick:
+                        same = next((m for m in main_cols if norm_key(m) == norm_key(c)), None)
+                        t = st.selectbox(c, tgt_opts, index=tgt_opts.index(same) if same else 0, key=f"tg_{i}_{c}")
+                        mapping[c] = c if t == NEW_COL else t
+            targets = list(mapping.values())
+            if len(targets) != len(set(targets)):
+                st.warning("Do column ek hi target column me ja rahe hain, baad wala hi bharega.")
         others.append({"name": name, "df": df, "keys": okeys, "mapping": mapping})
 
-    loose = st.session_state.get("loose_m", True)
-    add_source = st.session_state.get("src_m", True)
+    # ---------- 3. check + options ----------
+    _step(3, "Check karo aur option chuno", "Neeche plan dekho, phir button dabao")
+    loose = ss.get("loose_m", True)
+    add_source = ss.get("src_m", True)
     _show_plan(main_df, main_keys, others, loose, add_source)
 
-    st.markdown("---\n**5. Kaise chadhana hai**")
-    mode = st.radio("Main file me pehle se data ho to", ["Sirf khali jagah bharo", "Purana data badal do"],
-                    horizontal=True, key="mode_m")
-    loose = st.checkbox("Space aur chhote-bade akshar ka farak na dekho (ABC 12 = abc12, 0101 = 101)", value=True, key="loose_m")
-    add_unmatched = st.checkbox("Jo rows main file me nahi hain, unhe bhi neeche jod do", value=False, key="addun_m")
-    add_source = st.checkbox("'Data kahan se mila' column jodo", value=True, key="src_m")
-    out_name = st.text_input("Master file ka naam", "master_file", key="name_m")
+    with st.container(border=True):
+        mode = st.radio("Main file me pehle se data ho to", ["Sirf khali jagah bharo", "Purana data badal do"],
+                        horizontal=True, key="mode_m")
+        o1, o2 = st.columns(2)
+        loose = o1.checkbox("Space / chhote-bade akshar ka farak na dekho", value=True, key="loose_m",
+                            help="ABC 12 = abc12, 0101 = 101")
+        add_source = o2.checkbox("'Data kahan se mila' column jodo", value=True, key="src_m")
+        add_unmatched = o1.checkbox("Jo rows main me nahi hain, unhe neeche jod do", value=False, key="addun_m")
+        out_name = o2.text_input("Master file ka naam", "master_file", key="name_m")
 
-    if st.button("Data milao aur Master file banao", key="go_m", use_container_width=True):
+    # ---------- 4. master ----------
+    _step(4, "Master file banao")
+    done_now = False
+    if st.button("🚀 Data milao aur Master file banao", key="go_m", use_container_width=True):
         with st.spinner("Data mila rahe hain..."):
             try:
                 master, report, unmatched, main_nomatch = merge_files(
                     main_df, main_keys, others, loose=loose, overwrite=(mode == "Purana data badal do"),
                     add_unmatched=add_unmatched, add_source=add_source)
-                st.session_state["merge_out"] = (master, report, unmatched, main_nomatch,
-                                                 safe_name(out_name, "master_file"))
+                ss["merge_out"] = (master, report, unmatched, main_nomatch, safe_name(out_name, "master_file"))
+                done_now = True
             except Exception as e:
                 st.error(f"Error: {e}")
                 st.code(traceback.format_exc())
+        if done_now:
+            st.rerun()
 
-    if "merge_out" in st.session_state:
-        master, report, unmatched, main_nomatch, fname = st.session_state["merge_out"]
-        st.success(f"Master file taiyar: {len(master)} rows, {len(master.columns)} columns.")
+    if "merge_out" in ss:
+        master, report, unmatched, main_nomatch, fname = ss["merge_out"]
+        st.markdown(f'<div class="okbox">✅ Master file taiyar: {len(master)} rows, {len(master.columns)} columns</div>',
+                    unsafe_allow_html=True)
         m1, m2, m3 = st.columns(3)
         m1.metric("Bhari gayi cells", int(report["Bhari gayi cells"].sum()) if len(report) else 0)
         m2.metric("Main ki rows bina match", main_nomatch)
         m3.metric("Dusri files ki rows bina match", len(unmatched))
-        st.dataframe(report, use_container_width=True, hide_index=True)
-        st.dataframe(master.head(200), use_container_width=True, hide_index=True)
-        if len(unmatched):
-            with st.expander(f"Match nahi hue ({len(unmatched)} rows)"):
-                st.dataframe(unmatched.head(200), use_container_width=True, hide_index=True)
         d1, d2 = st.columns(2)
         d1.download_button("⬇ Master Excel", master_excel_bytes(master, report, unmatched), f"{fname}.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            key="dl_m1", use_container_width=True)
         d2.download_button("⬇ Master CSV", master.to_csv(index=False).encode("utf-8-sig"), f"{fname}.csv",
                            "text/csv", key="dl_m2", use_container_width=True)
+        rt = st.tabs(["📑 Master", "📊 Report"] + ([f"⚠ Match nahi hue ({len(unmatched)})"] if len(unmatched) else []))
+        with rt[0]:
+            st.dataframe(master.head(200), use_container_width=True, hide_index=True)
+        with rt[1]:
+            st.dataframe(report, use_container_width=True, hide_index=True)
+        if len(unmatched):
+            with rt[2]:
+                st.dataframe(unmatched.head(200), use_container_width=True, hide_index=True)
 
 
 TOOLS = [
