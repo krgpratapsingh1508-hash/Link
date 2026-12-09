@@ -1913,14 +1913,14 @@ def ui_merge():
         st.success(f"Match aise hoga: {pairs_txt}  \nUpload ki gayi **{n_files} files** ka ye column main file ke column se milaya jayega.")
 
     others = []
-    st.markdown("**Har file me kaunse column main file me jodne hain**")
+    bad = [n for n, df, _i in other_dfs if any(g not in df.columns for g in glob)]
+    st.markdown("**Har file ka match column**" + (f"  — ⚠ {len(bad)} file me column nahi mila" if bad else "  — ✓ sabme mil gaya"))
     for name, df, i in other_dfs:
         ocols = list(df.columns)
         missing = [g for g in glob if g not in ocols]
         title = f"📄 {name}" + ("   ⚠ match column nahi mila" if missing else "   ✓")
         with st.expander(title, expanded=bool(missing)):
             okeys = []
-            override = False
             if missing:
                 st.warning("Is file me " + ", ".join(f"'{m}'" for m in missing) +
                            " column nahi hai. Neeche is file ka sahi column chuno.")
@@ -1933,23 +1933,44 @@ def ui_merge():
                                               index=ocols.index(g) if g in ocols else 0, key=f"ok_{i}_{j}"))
                 else:
                     okeys.append(g)
-            rest = [c for c in ocols if c not in okeys]
-            pick = st.multiselect("➕ Kaunse column jodne hain (default: sab)", rest, default=rest, key=f"pick_{i}")
-            mapping = {}
-            if pick:
-                with st.expander("Column ka target badalna ho to (optional)", expanded=False):
-                    tgt_opts = [NEW_COL] + main_cols
-                    for c in pick:
-                        same = next((m for m in main_cols if norm_key(m) == norm_key(c)), None)
-                        t = st.selectbox(c, tgt_opts, index=tgt_opts.index(same) if same else 0, key=f"tg_{i}_{c}")
-                        mapping[c] = c if t == NEW_COL else t
-            targets = list(mapping.values())
-            if len(targets) != len(set(targets)):
-                st.warning("Do column ek hi target column me ja rahe hain, baad wala hi bharega.")
-        others.append({"name": name, "df": df, "keys": okeys, "mapping": mapping})
+        others.append({"name": name, "df": df, "keys": okeys, "mapping": {}})
 
     # ---------- 3. check + options ----------
-    _step(3, "Check karo aur option chuno", "Neeche plan dekho, phir button dabao")
+    _step(3, "Check karo aur column chuno", "Main ke sab column aayenge; dusri files se jo chahiye wo chuno")
+    with st.container(border=True):
+        st.markdown(f"**📗 Main file ke sab {len(main_cols)} column master me aayenge**")
+        st.markdown(_chips(main_cols, "old"), unsafe_allow_html=True)
+
+    # dusri files ke wo column jo match column nahi hain
+    ofreq = {}
+    for o in others:
+        for c in o["df"].columns:
+            if c not in o["keys"]:
+                ofreq[c] = ofreq.get(c, 0) + 1
+    avail = sorted(ofreq, key=lambda c: -ofreq[c])
+    with st.container(border=True):
+        st.markdown("**📄 Dusri files se kaunse column master me chahiye?**")
+        take_all = st.checkbox("Sab column le lo", value=False, key="takeall")
+        picked = st.multiselect("Column chuno", avail, default=avail if take_all else [],
+                                format_func=lambda c: f"{c}   ({ofreq[c]}/{n_files} files me)",
+                                key=f"picked_{int(take_all)}", label_visibility="collapsed",
+                                placeholder="Yahan se wo column chuno jo master file me chahiye...")
+        tmap = {}
+        if picked:
+            with st.expander("Master me column ka naam / jagah badalni ho to (optional)", expanded=False):
+                tgt_opts = [NEW_COL] + main_cols
+                for c in picked:
+                    same = next((m for m in main_cols if norm_key(m) == norm_key(c)), None)
+                    t = st.selectbox(c, tgt_opts, index=tgt_opts.index(same) if same else 0, key=f"tg_{c}")
+                    tmap[c] = c if t == NEW_COL else t
+            tg = list(tmap.values())
+            if len(tg) != len(set(tg)):
+                st.warning("Do column ek hi target column me ja rahe hain, baad wala hi bharega.")
+        else:
+            st.info("Abhi koi column nahi chuna. Upar se wo column chuno jo master file me chahiye.")
+    for o in others:
+        o["mapping"] = {c: tmap[c] for c in picked if c in o["df"].columns and c not in o["keys"]}
+
     loose = ss.get("loose_m", True)
     add_source = ss.get("src_m", True)
     _show_plan(main_df, main_keys, others, loose, add_source)
@@ -1967,7 +1988,9 @@ def ui_merge():
     # ---------- 4. master ----------
     _step(4, "Master file banao")
     done_now = False
-    if st.button("🚀 Data milao aur Master file banao", key="go_m", use_container_width=True):
+    if not picked:
+        st.warning("Pehle Step 3 me dusri files ke kam se kam ek column chuno.")
+    elif st.button("🚀 Data milao aur Master file banao", key="go_m", use_container_width=True):
         with st.spinner("Data mila rahe hain..."):
             try:
                 master, report, unmatched, main_nomatch = merge_files(
