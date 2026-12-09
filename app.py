@@ -1482,7 +1482,7 @@ def _login_pairs():
             return {str(k): str(v) for k, v in st.secrets["logins"].items()}
     except Exception:
         pass
-    return {"admin": "admin123"}
+    return {"admin": "admin15master"}
 
 
 def login_box():
